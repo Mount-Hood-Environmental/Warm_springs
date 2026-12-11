@@ -1,5 +1,9 @@
 library(ggplot2)
 library(dplyr)
+library(readxl)
+library(janitor)
+library(RColorBrewer)
+library(tidyverse)
 theme_set(theme_bw() +
             theme(panel.grid.major.x = element_blank(),
                   panel.grid.minor.x = element_blank(),
@@ -44,7 +48,7 @@ discharge <- mhe_discharge %>%
          water_year_season = case_when(
            month %in% c(10:12) ~ "Fall/Winter " , #(recharge)
            month %in% c(1, 2, 3) ~ "Winter/Spring ", #(accumulation)
-           month %in% c(4:9) ~ "Spring/Summer ", #(depletion)
+           month %in% c(7:9) ~ "Summer ", #(depletion)
            .default = NA_character_))%>%
   filter(!is.na(flow_cfs), !is.na(decade)) 
 
@@ -70,24 +74,30 @@ unique_dt <- discharge %>%
   mutate(n = n()) %>%
   filter(n >= 3)
 
-summary_uniquedt <- unique_dt %>%
-  group_by(location_name_revised, year, month) %>%
-  summarise(n = n()) 
+year_levels <- sort(unique(unique_dt$year))
   
+my_colors <- c(brewer.pal(8, "Set2"), "#a8d4a8", "#7fbfbf", "#f0c892", 'tomato')
 
-discharge %>%
-  dplyr::select(location_name_revised, month, year, flow_cfs, decade, water_year_season) %>%
-  mutate(month_loc_year = paste(month, location_name_revised, year, sep = "_"))%>%
-  group_by(location_name_revised, water_year_season, decade) %>%
-  filter(month_loc_year %in% month_count_filter$month_loc_year)%>%
-ungroup() %>%
-  ggplot(aes(x = as.factor(water_year_season), y = flow_cfs)) +
-  geom_boxplot(aes(fill = decade), color = "black", outlier.shape = NA) +
-  scale_fill_brewer(palette = "Set2") +
+annual_flow <- unique_dt %>%
+  dplyr::select(location_name_revised, month, year, flow_cfs, water_year_season) %>%
+  filter(month %in% 7:9, 
+         location_name_revised %in% c("East Fork Hood River", "Rogers Creek"))%>%
+  mutate(
+      month_loc_year = paste(month, location_name_revised, year, sep = "_"),
+      year = factor(year, levels = year_levels)
+  ) %>%
+  filter(
+    month_loc_year %in% month_count_filter$month_loc_year,
+    flow_cfs >= 0
+  ) %>%
+  ggplot(aes(x = as.factor(month), y = flow_cfs, fill = year)) +
+  geom_boxplot(color = "black", outlier.shape = NA) +
+  scale_fill_manual(values = my_colors, name = "Year") +
+  scale_x_discrete(labels = c("7" = "July", "8" = "August", "9" = "September")) +
   facet_wrap(~location_name_revised, scales = "free_y") +
-  labs(x = "Season", y = "Flow (cfs)") +
+  labs(x = "", y = "Flow (cfs)") +
   theme(legend.position = "top")
-
+ggsave("figures/annual_flow_patterns.png", annual_flow, width = 10, height = 6, dpi = 600)
 # annual_averages <- discharge %>%
 #   group_by(location, year) %>%
 #   summarise(annual_avg_cfs = mean(flow_cfs, na.rm = TRUE), .groups = "drop")
